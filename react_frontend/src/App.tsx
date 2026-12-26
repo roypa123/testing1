@@ -1,15 +1,12 @@
 
 
 import './App.css'
+import AppRoutes from './routing/AppRoutes'
 
 function App() {
 
 
-  return (
-    <h1 className="text-3xl font-bold underline text-blue-600">
-      Tailwind is working!
-    </h1>
-  )
+  return <AppRoutes/>
 }
 
-export default App
+export default App;
