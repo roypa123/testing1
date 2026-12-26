@@ -101,7 +101,7 @@ test("order: checkout, read, cancel, and stock follows", async () => {
 
   assert.equal((await call("POST", `/orders/${order.id}/cancel`, 200)).data.status, "cancelled");
   assert.equal(await stockOf(22), before);
-  assert.equal((await call("POST", `/orders/${order.id}/cancel`, 409)).error.code, "CANNOT_CANCEL");
+  assert.equal((await call("POST", `/orders/${order.id}/cancel`, 409)).error.code, "INVALID_STATUS_CHANGE");
   assert.equal(await stockOf(22), before);
 });
 

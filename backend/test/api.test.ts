@@ -25,7 +25,7 @@ test("docs page and OpenAPI file", async () => {
   const res = await fetch(`${base}/docs/`);
   assert.equal(res.status, 200);
   assert.match(await res.text(), /swagger-ui/);
-  assert.equal(Object.keys((await get("/openapi.json")).paths).length, 19);
+  assert.equal(Object.keys((await get("/openapi.json")).paths).length, 25);
 });
 
 test("CORS allows a frontend on another origin", async () => {

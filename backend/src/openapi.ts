@@ -40,6 +40,15 @@ const conflict = (description: string) => ({ 409: json(description, ref("Error")
 const productId = { ...id, description: "Product ID" };
 const orderId = { ...id, description: "Order ID" };
 const jsonBody = (schema: object) => ({ required: true, content: { "application/json": { schema } } });
+const forbidden = { 403: json("Only for admins", ref("Error")) };
+const orderMissing = { 404: json("Order not found", ref("Error")) };
+const image = { required: true, content: { "multipart/form-data": { schema: object({ image: { type: "string", format: "binary" } }) } } };
+const uploadErrors = { 413: json("Larger than 5 MB", ref("Error")), 415: json("Not a JPG, PNG or WebP image", ref("Error")) };
+const adminOrder = object({ data: ref("AdminOrder") });
+const productFields = {
+  name: { type: "string", example: "Table Lamp" }, description: { type: "string", example: "A warm light for your desk" },
+  price: { type: "number", example: 19.99 }, stock: { type: "integer", example: 10 }, categoryId: { type: "integer", example: 3 },
+};
 const quantity = { type: "integer", minimum: 1, maximum: 99, example: 2 };
 
 export const openapi = {
@@ -80,6 +89,9 @@ export const openapi = {
     "/api/products/{id}/reviews": {
       get: { tags: ["Products"], summary: "List a product's reviews, newest first", parameters: [id, ...paging, ...practice],
         responses: { 200: json("A page of reviews", list("Review")), ...badRequest, ...missing } },
+      post: { tags: ["Products"], summary: "Post a review (one per product)", security: loggedIn, parameters: [id, ...practice],
+        requestBody: jsonBody(object({ rating: { type: "integer", minimum: 1, maximum: 5, example: 5 }, comment: { type: "string", example: "Works very well" } })),
+        responses: { 201: json("Review saved", object({ data: ref("Review") })), ...badRequest, ...unauthorized, ...missing, ...conflict("You already reviewed this product") } },
     },
     "/api/auth/register": {
       post: { tags: ["Auth"], summary: "Create an account", parameters: practice,
@@ -157,6 +169,39 @@ export const openapi = {
       post: { tags: ["Orders"], summary: "Cancel a pending order", security: loggedIn, parameters: [orderId, ...practice],
         responses: { 200: json("The cancelled order", order), ...badRequest, ...unauthorized, 404: json("Order not found", ref("Error")), ...conflict("The order is no longer pending") } },
     },
+    "/api/me/avatar": {
+      post: { tags: ["Profile"], summary: "Upload my photo (JPG, PNG or WebP, up to 5 MB)", security: loggedIn, parameters: practice, requestBody: image,
+        responses: { 200: json("Updated profile", user), ...badRequest, ...unauthorized, ...uploadErrors } },
+      delete: { tags: ["Profile"], summary: "Remove my photo", security: loggedIn, parameters: practice,
+        responses: { 200: json("Updated profile", user), ...badRequest, ...unauthorized } },
+    },
+    "/api/admin/products": {
+      post: { tags: ["Admin"], summary: "Create a product", security: loggedIn, parameters: practice, requestBody: jsonBody(object(productFields)),
+        responses: { 201: json("The new product", object({ data: ref("Product") })), ...badRequest, ...unauthorized, ...forbidden } },
+    },
+    "/api/admin/products/{id}": {
+      patch: { tags: ["Admin"], summary: "Change a product (send only the fields to change)", security: loggedIn, parameters: [productId, ...practice],
+        requestBody: jsonBody({ type: "object", properties: productFields }),
+        responses: { 200: json("The product", object({ data: ref("Product") })), ...badRequest, ...unauthorized, ...forbidden, ...missing } },
+      delete: { tags: ["Admin"], summary: "Delete a product", security: loggedIn, parameters: [productId, ...practice],
+        responses: { 204: { description: "Deleted" }, ...badRequest, ...unauthorized, ...forbidden, ...missing } },
+    },
+    "/api/admin/products/{id}/image": {
+      post: { tags: ["Admin"], summary: "Upload a product image (JPG, PNG or WebP, up to 5 MB)", security: loggedIn, parameters: [productId, ...practice], requestBody: image,
+        responses: { 200: json("The product", object({ data: ref("Product") })), ...badRequest, ...unauthorized, ...forbidden, ...missing, ...uploadErrors } },
+    },
+    "/api/admin/orders": {
+      get: { tags: ["Admin"], summary: "List everyone's orders, newest first", security: loggedIn,
+        parameters: [query("status", "Only orders with this status", orderStatus), ...paging, ...practice],
+        responses: { 200: json("A page of orders", list("AdminOrder")), ...badRequest, ...unauthorized, ...forbidden } },
+    },
+    "/api/admin/orders/{id}": {
+      get: { tags: ["Admin"], summary: "Get any order", security: loggedIn, parameters: [orderId, ...practice],
+        responses: { 200: json("The order", adminOrder), ...badRequest, ...unauthorized, ...forbidden, ...orderMissing } },
+      patch: { tags: ["Admin"], summary: "Change the status: pending to shipped or cancelled, shipped to delivered", security: loggedIn, parameters: [orderId, ...practice],
+        requestBody: jsonBody(object({ status: { type: "string", enum: ["shipped", "delivered", "cancelled"] } })),
+        responses: { 200: json("The order", adminOrder), ...badRequest, ...unauthorized, ...forbidden, ...orderMissing, ...conflict("This status cannot follow the current one") } },
+    },
   },
   components: {
     securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } },
@@ -183,8 +228,9 @@ export const openapi = {
         }) },
         subtotal: money, shippingFee: money, total: money, shipping: ref("Shipping"),
       }),
-      User: object({ id: int, name: str, email: str, phone: { type: "string", nullable: true }, role: { type: "string", enum: ["customer", "admin"] }, createdAt: date }),
-      Review: object({ id: int, author: str, rating: { type: "integer", minimum: 1, maximum: 5 }, comment: str, createdAt: date, productId: int }),
+      AdminOrder: { allOf: [ref("Order"), object({ customer: object({ id: int, name: str, email: str }) })] },
+      User: object({ id: int, name: str, email: str, phone: { type: "string", nullable: true }, avatarUrl: { type: "string", nullable: true }, role: { type: "string", enum: ["customer", "admin"] }, createdAt: date }),
+      Review: object({ id: int, author: str, rating: { type: "integer", minimum: 1, maximum: 5 }, comment: str, createdAt: date, productId: int, userId: { type: "integer", nullable: true } }),
       Pagination: object({ page: int, limit: int, total: int, totalPages: int, hasNext: { type: "boolean" } }),
       Error: object({
         error: {

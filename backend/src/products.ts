@@ -2,8 +2,9 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { HttpError } from "./errors.js";
-import type { Prisma } from "./generated/prisma/client.js";
+import { Prisma } from "./generated/prisma/client.js";
 import { idParam, pageQuery, pagination, toCents, toProduct, withCategory, withoutEmpty } from "./shared.js";
+import { requireAuth } from "./tokens.js";
 
 export const router = Router();
 
@@ -91,4 +92,30 @@ router.get("/products/:id/reviews", async (req, res) => {
     prisma.review.count({ where: { productId: id } }),
   ]);
   res.json({ data, pagination: pagination(page, limit, total) });
+});
+
+const reviewBody = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().min(3).max(1000),
+});
+
+router.post("/products/:id/reviews", requireAuth, async (req, res) => {
+  const { id: productId } = idParam.parse(req.params);
+  const body = reviewBody.parse(req.body ?? {});
+  const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
+  if (!product) throw new HttpError(404, "NOT_FOUND", `Product ${productId} was not found`);
+
+  const { id: userId, name: author } = res.locals.user;
+  const review = await prisma.review.create({ data: { ...body, author, userId, productId } }).catch((err) => {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      throw new HttpError(409, "ALREADY_REVIEWED", "You have already reviewed this product");
+    }
+    throw err;
+  });
+  const { _avg, _count } = await prisma.review.aggregate({ where: { productId }, _avg: { rating: true }, _count: true });
+  await prisma.product.update({
+    where: { id: productId },
+    data: { rating: Math.round((_avg.rating ?? 0) * 10) / 10, reviewCount: _count },
+  });
+  res.status(201).json({ data: review });
 });

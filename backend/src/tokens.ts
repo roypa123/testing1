@@ -53,9 +53,18 @@ declare global {
 
 // Put this before any route that needs a logged-in user. It fills res.locals.user.
 export const requireAuth: RequestHandler = async (req, res, next) => {
-  const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
-  if (!token) throw new HttpError(401, "UNAUTHORIZED", "Please log in");
+  res.locals.user = await userFromToken(/^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? "");
+  next();
+};
 
+// Use after requireAuth.
+export const requireAdmin: RequestHandler = (_req, res, next) => {
+  if (res.locals.user.role !== "admin") throw new HttpError(403, "FORBIDDEN", "Only admins can do this");
+  next();
+};
+
+export async function userFromToken(token: string) {
+  if (!token) throw new HttpError(401, "UNAUTHORIZED", "Please log in");
   let userId: number;
   try {
     const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
@@ -66,6 +75,5 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
   }
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new HttpError(401, "UNAUTHORIZED", "This account no longer exists");
-  res.locals.user = user;
-  next();
-};
+  return user;
+}

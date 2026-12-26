@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
+import { sendOrderEvent } from "./realtime.js";
 import { idParam, pageQuery, pagination, shippingFeeFor, toAmount, toTotals, withoutEmpty } from "./shared.js";
 import { requireAuth } from "./tokens.js";
 
@@ -17,7 +18,7 @@ const orderBody = z.object({
   postalCode: text(3, 12),
   phone: z.string().trim().regex(/^\+?[0-9 -]{7,20}$/, "Enter a valid phone number"),
 });
-const orderQuery = pageQuery.extend({
+export const orderQuery = pageQuery.extend({
   status: z.enum(["pending", "shipped", "delivered", "cancelled"]).optional(),
 });
 
@@ -31,10 +32,10 @@ export function withStockLock<T>(work: () => Promise<T>): Promise<T> {
   return result;
 }
 
-const withItems = { items: { orderBy: { id: "asc" } } } satisfies Prisma.OrderInclude;
+export const withItems = { items: { orderBy: { id: "asc" } } } satisfies Prisma.OrderInclude;
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof withItems }>;
 
-const toOrder = (order: OrderRow) => ({
+export const toOrder = (order: OrderRow) => ({
   id: order.id,
   status: order.status,
   createdAt: order.createdAt,
@@ -56,10 +57,10 @@ const toOrder = (order: OrderRow) => ({
   },
 });
 
-async function findOrder(id: number, userId: number) {
-  const order = await prisma.order.findFirst({ where: { id, userId }, include: withItems });
+async function findOrder(where: { id: number; userId?: number }) {
+  const order = await prisma.order.findFirst({ where, include: withItems });
   // Someone else's order is also "not found", so order numbers reveal nothing.
-  if (!order) throw new HttpError(404, "NOT_FOUND", `Order ${id} was not found`);
+  if (!order) throw new HttpError(404, "NOT_FOUND", `Order ${where.id} was not found`);
   return order;
 }
 
@@ -107,6 +108,7 @@ router.post("/orders", async (req, res) => {
     ]);
     return created;
   });
+  sendOrderEvent("order:created", userId, order);
   res.status(201).json({ data: toOrder(order) });
 });
 
@@ -122,23 +124,31 @@ router.get("/orders", async (req, res) => {
 
 router.get("/orders/:id", async (req, res) => {
   const { id } = idParam.parse(req.params);
-  res.json({ data: toOrder(await findOrder(id, res.locals.user.id)) });
+  res.json({ data: toOrder(await findOrder({ id, userId: res.locals.user.id })) });
 });
 
-router.post("/orders/:id/cancel", async (req, res) => {
-  const { id } = idParam.parse(req.params);
+// Which status can follow which
+const nextStatus: Record<string, string[]> = { pending: ["shipped", "cancelled"], shipped: ["delivered"] };
+
+export async function changeStatus(where: { id: number; userId?: number }, status: string) {
   const order = await withStockLock(async () => {
-    const current = await findOrder(id, res.locals.user.id);
-    if (current.status !== "pending") {
-      throw new HttpError(409, "CANNOT_CANCEL", `This order is already ${current.status}`);
+    const current = await findOrder(where);
+    if (!nextStatus[current.status]?.includes(status)) {
+      throw new HttpError(409, "INVALID_STATUS_CHANGE", `An order that is ${current.status} cannot become ${status}`);
     }
     const [updated] = await prisma.$transaction([
-      prisma.order.update({ where: { id }, data: { status: "cancelled" }, include: withItems }),
-      // Put the items back in stock. updateMany skips products that were deleted.
-      ...current.items.flatMap(({ productId, quantity }) =>
+      prisma.order.update({ where: { id: where.id }, data: { status }, include: withItems }),
+      // A cancelled order puts its items back in stock. updateMany skips products that were deleted.
+      ...(status === "cancelled" ? current.items : []).flatMap(({ productId, quantity }) =>
         productId === null ? [] : [prisma.product.updateMany({ where: { id: productId }, data: { stock: { increment: quantity } } })]),
     ]);
     return updated;
   });
-  res.json({ data: toOrder(order) });
+  sendOrderEvent("order:updated", order.userId, order);
+  return order;
+}
+
+router.post("/orders/:id/cancel", async (req, res) => {
+  const { id } = idParam.parse(req.params);
+  res.json({ data: toOrder(await changeStatus({ id, userId: res.locals.user.id }, "cancelled")) });
 });

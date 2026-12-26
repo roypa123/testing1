@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
+import { MulterError } from "multer";
 import { ZodError } from "zod";
 
 export class HttpError extends Error {
@@ -33,6 +34,15 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   }
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
+    return;
+  }
+  if (err instanceof MulterError) {
+    const tooLarge = err.code === "LIMIT_FILE_SIZE";
+    res.status(tooLarge ? 413 : 400).json({
+      error: tooLarge
+        ? { code: "FILE_TOO_LARGE", message: "The image must be 5 MB or smaller" }
+        : { code: "INVALID_UPLOAD", message: "Send one file in the form field 'image'" },
+    });
     return;
   }
   if (err?.type === "entity.parse.failed") {

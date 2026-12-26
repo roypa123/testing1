@@ -4,6 +4,7 @@ import { prisma } from "./db.js";
 import { HttpError } from "./errors.js";
 import { Prisma, type User } from "./generated/prisma/client.js";
 import { hashPassword, verifyPassword } from "./passwords.js";
+import { deleteImage, readImage, saveImage } from "./uploads.js";
 import { issueTokens, requireAuth, revokeRefreshToken, rotateRefreshToken } from "./tokens.js";
 
 export const router = Router();
@@ -70,6 +71,20 @@ router.get("/me", requireAuth, (_req, res) => {
 router.patch("/me", requireAuth, async (req, res) => {
   const data = profileBody.parse(req.body ?? {});
   const user = await prisma.user.update({ where: { id: res.locals.user.id }, data });
+  res.json({ data: toUser(user) });
+});
+
+router.post("/me/avatar", requireAuth, readImage, async (req, res) => {
+  const { id, avatarUrl: old } = res.locals.user;
+  const user = await prisma.user.update({ where: { id }, data: { avatarUrl: await saveImage(req) } });
+  await deleteImage(old);
+  res.json({ data: toUser(user) });
+});
+
+router.delete("/me/avatar", requireAuth, async (_req, res) => {
+  const { id, avatarUrl: old } = res.locals.user;
+  const user = await prisma.user.update({ where: { id }, data: { avatarUrl: null } });
+  await deleteImage(old);
   res.json({ data: toUser(user) });
 });
 

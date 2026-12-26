@@ -48,6 +48,15 @@ npm run dev
 | `GET /api/orders` | My orders: `status`, `page`, `limit` |
 | `GET /api/orders/:id` | One order |
 | `POST /api/orders/:id/cancel` | Cancel a pending order |
+| `POST /api/products/:id/reviews` | Post a review: `rating` 1 to 5, `comment` (login needed) |
+| `POST` or `DELETE /api/me/avatar` | Upload or remove my photo |
+| `POST /api/admin/products` | Create: `name`, `description`, `price`, `stock`, `categoryId` |
+| `PATCH` or `DELETE /api/admin/products/:id` | Change or delete a product |
+| `POST /api/admin/products/:id/image` | Upload its image |
+| `GET /api/admin/orders` | Everyone's orders: `status`, `page`, `limit` |
+| `GET` or `PATCH /api/admin/orders/:id` | Read an order, or change its `status` |
+
+Admin endpoints need the admin account; customers get a 403.
 
 Cart, favourites and orders need login. Every cart change returns the whole cart. Shipping costs 4.99 and is free from 50.00.
 Checkout takes no payment.
@@ -96,6 +105,52 @@ Product 8 has no reviews, and `?search=zzzz` finds nothing: practise empty state
 
 Android and iOS block plain `http` in some builds. If requests fail on a phone, allow cleartext traffic for development.
 Product photos come from picsum.photos, so they need internet access.
+
+## Image upload
+
+Send a multipart form with the file in the field `image`. JPG, PNG or WebP, up to 5 MB.
+
+```js
+// React: do not set Content-Type yourself, the browser does it
+const form = new FormData();
+form.append("image", file);
+await fetch(`${API}/me/avatar`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+```
+
+```dart
+// Flutter, with the http package
+final req = http.MultipartRequest('POST', Uri.parse('$api/me/avatar'))
+  ..headers['Authorization'] = 'Bearer $token'
+  ..files.add(await http.MultipartFile.fromPath('image', path));
+await req.send();
+```
+
+## Live updates
+
+Socket.IO runs on the same port. Connect to the address **without** `/api`.
+
+| Event | Sent when | Data |
+|---|---|---|
+| `order:created` | An order is placed | `{ id, status }` |
+| `order:updated` | Its status changes | `{ id, status }` |
+
+Customers get events for their own orders, admins for all orders.
+
+```js
+// React: npm install socket.io-client
+const socket = io("http://localhost:4000", { auth: { token } });
+socket.on("order:updated", ({ id, status }) => { /* update the screen */ });
+socket.on("connect_error", (err) => { /* "TOKEN_EXPIRED": refresh the token, then connect again */ });
+```
+
+```dart
+// Flutter, with the socket_io_client package
+final socket = io('http://10.0.2.2:4000',
+    OptionBuilder().setTransports(['websocket']).setAuth({'token': token}).build());
+socket.on('order:updated', (data) { /* update the screen */ });
+```
+
+To see it work: log in as the demo user in your app, then change that order's status as admin in the docs page.
 
 ## Commands
 
