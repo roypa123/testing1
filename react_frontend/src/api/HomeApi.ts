@@ -3,8 +3,9 @@ import type { Todo, CreateTodoDto } from "../types/Home.types";
 
 export const todoApi = {
   getTodos: async (): Promise<Todo[]> => {
-    const { data } = await api.get<Todo[]>("/todos");
-    return data;
+    const { data } = await api.get<{data: Todo[]}>("/todos");
+    
+    return data.data;
   },
 
   getTodo: async(id: number): Promise<Todo[]> =>{

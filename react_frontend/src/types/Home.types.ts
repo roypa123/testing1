@@ -12,4 +12,4 @@ export interface CreateTodoDto{
 }
 
 
-export type TodoFilter = "all" | "active" | "completed"
+export type TodoFilter = "all" | "completed"

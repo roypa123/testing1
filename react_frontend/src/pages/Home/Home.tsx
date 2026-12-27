@@ -21,10 +21,9 @@ function Home() {
   const search = useTodoStore((state) => state.search);
   const filter = useTodoStore((state) => state.filter);
 
-  const setSearch = useTodoStore((state) => state.setSearch);
+//   const setSearch = useTodoStore((state) => state.setSearch);
   const setFilter = useTodoStore((state) => state.setFilter);
 
-  ///////////////
   const handleAdd = () => {
     if (!title.trim()) return;
 
@@ -53,16 +52,12 @@ function Home() {
         .toLowerCase()
         .includes(search.toLocaleLowerCase());
 
-      const matchesFilter =
-        filter === "all" ||
-        (filter === "active" && !todos.completed) ||
-        (filter === "completed" && todos.completed);
+      const matchesFilter = filter === "all" || filter === "completed";
 
       return matchesSearch && matchesFilter;
     });
   }, [todos, search, filter]);
 
-  //////////////////
   if (isLoading) return <p>Loading todos...</p>;
 
   if (isError) return <p>Failed to load todos.</p>;
@@ -84,9 +79,8 @@ function Home() {
         </button>
       </div>
 
-
       <div style={{margin: "20px 0"}}>
-        {(["all", "active", "completed"] as const).map((item)=>(
+        {(["all", "completed"] as const).map((item)=>(
             <button
               key = {item}
               onClick={() => setFilter(item)}
@@ -101,74 +95,42 @@ function Home() {
 
       {filteredTodos.length === 0 ? (
         <p>No todos found</p>
-      ):(
+      ) : (
+        filteredTodos.map((todo) => (
+          <div
+            key={todo.id}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              marginBottom: 12,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={todo.completed}
+              onChange={() => handleToggle(todo.id, todo.completed)}
+            />
 
-        filteredTodos.map((todo)=>(
-
-            <div
-              key={todo.id}
+            <span
               style={{
-                display:"flex",
-                alignItems: "center",
-                gap: 10,
-                marginBottom: 12,
+                flex: 1,
+                textDecoration: todo.completed ? "line-through" : "none",
               }}
             >
-              <input
-                type="checkbox"
-                checked={todo.completed}
-                onChange={()=>
-                    handleToggle(todo.id, todo.completed)
-                }
-              />
+              {todo.title}
+            </span>
 
-              <span
-                style={{
-                    flex: 1,
-                    textDecoration: todo.completed
-                        ? "line-through"
-                        : "none"
-                }}
-              >
-                {todo.title}
-
-
-              </span>
-
-              {/* <button onClick={()=>handleDelete{todo.id}}>
-                Delete
-
-
-              </button> */}
-
-
-
-
-            </div>
-
+            <button onClick={() => handleDelete(todo.id)}>Delete</button>
+          </div>
         ))
-
       )}
 
-
-
-
-      /////////////////////
-
       <hr />
-      
+
       <p>Total: {todos.length}</p>
 
-      <p>
-        Completed: {todos.filter((todo)=>todo.completed).length}
-      </p>
-
-      <p>
-        Active: {todos.filter((todo)=>!todo.completed).length}
-      </p>
-
-
-
+      <p>Completed: {todos.filter((todo) => todo.completed).length}</p>
     </div>
   );
 }
