@@ -1,16 +1,18 @@
 import 'package:dio/dio.dart';
 
-import '../../../core/network/dio_client.dart';
 import '../models/todo_model.dart';
 
 class TodoRepository {
-  final Dio _dio = DioClient.dio;
+  final Dio _dio;
+
+  TodoRepository(this._dio);
 
   Future<List<TodoModel>> getTodos() async {
     try {
       final response = await _dio.get('/todos');
+      
 
-      return (response.data as List)
+      return (response.data['data'] as List)
           .map((json) => TodoModel.fromJson(json))
           .toList();
     } on DioException catch (e) {
@@ -22,7 +24,7 @@ class TodoRepository {
     try {
       final response = await _dio.post('/todos', data: {'title': title});
 
-      return TodoModel.fromJson(response.data);
+      return TodoModel.fromJson(response.data['data']);
     } on DioException catch (e) {
       throw Exception(e.response?.data?['message'] ?? 'Failed to create todo');
     }
@@ -31,11 +33,11 @@ class TodoRepository {
   Future<TodoModel> updateTodo(int id, {required bool completed}) async {
     try {
       final response = await _dio.patch(
-        '/todo/$id',
+        '/todos/$id',
         data: {'completed': completed},
       );
 
-      return TodoModel.fromJson(response.data);
+      return TodoModel.fromJson(response.data['data']);
     } on DioException catch (e) {
       throw Exception(e.response?.data?['message'] ?? 'Failed to update todo');
     }

@@ -25,6 +25,7 @@ class TodoBloc extends Bloc<TodoEvent, TodoState> {
 
     try {
       final todos = await repository.getTodos();
+      print(todos);
 
       emit(
         state.copyWith(

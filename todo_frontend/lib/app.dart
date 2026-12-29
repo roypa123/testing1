@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'core/di/injection.dart';
 import 'features/todos/bloc/todo_bloc.dart';
 import 'features/todos/bloc/todo_event.dart';
 import 'features/todos/pages/todo_page.dart';
-import 'features/todos/repositories/todo_repository.dart';
 
 class TodoApp extends StatelessWidget {
   const TodoApp({super.key});
@@ -19,7 +19,7 @@ class TodoApp extends StatelessWidget {
         useMaterial3: true,
       ),
       home: BlocProvider(
-        create: (_) => TodoBloc(TodoRepository())
+        create: (_) => getIt<TodoBloc>()
            ..add(TodoLoadRequested()),
         child: const TodoPage(),
         ),
