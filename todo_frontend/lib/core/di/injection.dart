@@ -17,3 +17,6 @@ void setupDependencies() {
   // A new instance each time, because BlocProvider closes the bloc it creates.
   getIt.registerFactory<TodoBloc>(() => TodoBloc(getIt<TodoRepository>()));
 }
+
+
+
