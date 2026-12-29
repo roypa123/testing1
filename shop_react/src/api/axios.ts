@@ -1,10 +1,19 @@
 import axios from "axios";
+import { useAuthStore } from "../store/authStore";
 
-const api = axios.create({
+export const api = axios.create({
     baseURL: "https://localhost:4001/api",
     headers: {
         "Content-Type": "application/json"
     }
 })
 
-export default api;
+api.interceptors.request.use((config)=>{
+   const token = useAuthStore.getState().accessToken;
+
+   if (token){
+     config.headers.Authorization = `Bearer ${token}`
+   }
+
+   return config;
+});
